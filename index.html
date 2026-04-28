@@ -1,0 +1,2749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Execution Log — Daily proof of progress.</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  /* ============================================================
+     DESIGN SYSTEM — Stripe-meets-Apple-Notes aesthetic
+     ============================================================ */
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --border: #e2e2e7;
+    --border-light: #f0f0f5;
+    --text: #1a1a1f;
+    --text-2: #6e6e78;
+    --text-3: #a0a0ab;
+    --accent: #0a0a0a;
+    --blue: #2563eb;
+    --green: #16a34a;
+    --orange: #ea580c;
+    --red: #dc2626;
+    --score-green: #dcfce7;
+    --score-green-text: #15803d;
+    --score-blue: #dbeafe;
+    --score-blue-text: #1d4ed8;
+    --score-orange: #ffedd5;
+    --score-orange-text: #c2410c;
+    --score-red: #fee2e2;
+    --score-red-text: #b91c1c;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.05);
+    --font: -apple-system, 'SF Pro Display', BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'SF Mono', 'Fira Code', monospace;
+    --nav-h: 68px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html { font-size: 16px; }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: calc(var(--nav-h) + 12px);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ============================================================
+     AUTH SCREEN
+  ============================================================ */
+  #auth-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--bg);
+  }
+  .auth-card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 40px 36px;
+    width: 100%;
+    max-width: 400px;
+    box-shadow: var(--shadow-md);
+    border: 1px solid var(--border);
+  }
+  .auth-logo {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    margin-bottom: 6px;
+  }
+  .auth-title {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .auth-sub {
+    font-size: 14px;
+    color: var(--text-2);
+    margin-bottom: 28px;
+  }
+  .auth-tabs {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    margin-bottom: 24px;
+    background: var(--bg);
+  }
+  .auth-tab {
+    flex: 1;
+    padding: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    border-radius: 6px;
+    color: var(--text-2);
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .auth-tab.active {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+  .form-group { margin-bottom: 16px; }
+  .form-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    margin-bottom: 6px;
+  }
+  .form-input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-family: var(--font);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+    appearance: none;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .btn-primary {
+    width: 100%;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: var(--font);
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    margin-top: 4px;
+  }
+  .btn-primary:active { transform: scale(0.98); opacity: 0.9; }
+  .auth-error {
+    background: var(--score-red);
+    color: var(--score-red-text);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    margin-top: 12px;
+    display: none;
+  }
+  .auth-error.show { display: block; }
+
+  /* ============================================================
+     MAIN APP LAYOUT
+  ============================================================ */
+  #app { display: none; }
+
+  .top-bar {
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .top-bar-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  .top-bar-right { display: flex; align-items: center; gap: 10px; }
+  .sync-status {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-3);
+    letter-spacing: 0.02em;
+  }
+  .sync-status.saved { color: var(--green); }
+  .sync-status.saving { color: var(--blue); }
+  .sync-status.error { color: var(--red); }
+  .btn-icon {
+    width: 32px; height: 32px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--card);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: 14px;
+    transition: background 0.15s;
+  }
+  .btn-icon:hover { background: var(--bg); }
+
+  /* ============================================================
+     BOTTOM NAV
+  ============================================================ */
+  .bottom-nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: var(--nav-h);
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    z-index: 200;
+    padding: 0 4px;
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 4px;
+    cursor: pointer;
+    color: var(--text-3);
+    transition: color 0.15s;
+    user-select: none;
+  }
+  .nav-item.active { color: var(--accent); }
+  .nav-item svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .nav-label { font-size: 10px; font-weight: 600; letter-spacing: 0.02em; }
+
+  /* ============================================================
+     PAGE CONTAINER
+  ============================================================ */
+  .page { display: none; padding: 16px; max-width: 640px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* ============================================================
+     CARDS & SECTIONS
+  ============================================================ */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+  }
+  .card-header-left { display: flex; align-items: center; gap: 10px; }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .card-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 20px;
+    background: var(--bg);
+    color: var(--text-2);
+    letter-spacing: 0.02em;
+  }
+  .card-chevron {
+    color: var(--text-3);
+    font-size: 12px;
+    transition: transform 0.2s;
+  }
+  .card-chevron.open { transform: rotate(180deg); }
+  .card-body { padding: 16px 18px; display: none; }
+  .card-body.open { display: block; }
+  .card-body-always { padding: 16px 18px; }
+
+  /* ============================================================
+     SCORE HERO
+  ============================================================ */
+  .score-hero {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px 18px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .score-left { flex: 1; }
+  .score-date {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+    letter-spacing: 0.01em;
+    margin-bottom: 2px;
+  }
+  .score-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .score-number {
+    font-size: 72px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    transition: color 0.3s;
+  }
+  .score-number.green { color: var(--score-green-text); }
+  .score-number.blue { color: var(--score-blue-text); }
+  .score-number.orange { color: var(--score-orange-text); }
+  .score-number.red { color: var(--score-red-text); }
+  .score-right { text-align: right; }
+  .score-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-end;
+  }
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .score-row-val {
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--text);
+    min-width: 24px;
+    text-align: right;
+  }
+
+  /* ============================================================
+     SAVE BUTTON (STICKY)
+  ============================================================ */
+  .save-bar {
+    position: sticky;
+    top: 57px;
+    z-index: 90;
+    margin: 0 -16px 12px;
+    padding: 8px 16px;
+    background: rgba(245,245,247,0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    gap: 8px;
+  }
+  .btn-save {
+    flex: 1;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: var(--font);
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    letter-spacing: -0.01em;
+  }
+  .btn-save:active { transform: scale(0.98); }
+  .btn-save:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-clear-draft {
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--font);
+    background: var(--card);
+    color: var(--text-2);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-clear-draft:hover { background: var(--bg); }
+
+  /* ============================================================
+     QUICK CHECKLIST
+  ============================================================ */
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .quick-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s;
+  }
+  .quick-item.checked {
+    background: #f0fdf4;
+    border-color: #86efac;
+  }
+  .quick-check {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s;
+    background: var(--card);
+  }
+  .quick-item.checked .quick-check {
+    background: var(--green);
+    border-color: var(--green);
+    color: #fff;
+  }
+  .quick-text { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.2; }
+  .quick-sub { font-size: 11px; color: var(--text-2); margin-top: 1px; font-weight: 500; }
+
+  /* ============================================================
+     FORM FIELDS (inside sections)
+  ============================================================ */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .field-grid.single { grid-template-columns: 1fr; }
+  .field-group { display: flex; flex-direction: column; gap: 5px; }
+  .field-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  .field-input {
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: var(--font);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .field-input:focus { border-color: var(--accent); }
+  .field-textarea {
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: var(--font);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+    resize: vertical;
+    min-height: 72px;
+    line-height: 1.5;
+  }
+  .field-textarea:focus { border-color: var(--accent); }
+
+  /* Toggle switch */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .toggle-label { font-size: 14px; font-weight: 600; color: var(--text); }
+  .toggle-sub { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+  .toggle-switch {
+    position: relative;
+    width: 44px; height: 26px;
+    flex-shrink: 0;
+  }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 13px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .toggle-slider:before {
+    content: '';
+    position: absolute;
+    width: 20px; height: 20px;
+    left: 3px; top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .toggle-switch input:checked + .toggle-slider { background: var(--green); }
+  .toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+  /* Intensity slider */
+  .intensity-wrap { margin-top: 8px; }
+  .intensity-track {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .intensity-pip {
+    flex: 1; height: 8px;
+    border-radius: 4px;
+    background: var(--border);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .intensity-pip.active { background: var(--accent); }
+
+  /* Select */
+  .field-select {
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: var(--font);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    width: 100%;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236e6e78' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+  }
+
+  /* ============================================================
+     DASHBOARD
+  ============================================================ */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-2);
+    margin-bottom: 4px;
+  }
+  .stat-value {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--text);
+  }
+  .stat-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .stat-card.full { grid-column: 1 / -1; }
+
+  /* Bar chart */
+  .chart-wrap { padding: 4px 0; }
+  .chart-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 80px;
+    margin-bottom: 6px;
+  }
+  .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .chart-bar {
+    width: 100%;
+    border-radius: 4px 4px 0 0;
+    min-height: 3px;
+    transition: height 0.3s ease;
+    position: relative;
+  }
+  .chart-bar-label { font-size: 10px; color: var(--text-3); font-weight: 600; }
+
+  /* Calendar heatmap */
+  .heatmap-wrap { overflow-x: auto; }
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+    min-width: 280px;
+  }
+  .heatmap-day {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: var(--border);
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .heatmap-day:hover { opacity: 0.8; }
+
+  /* ============================================================
+     TIMELINE
+  ============================================================ */
+  .timeline-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    transition: box-shadow 0.15s;
+  }
+  .timeline-card:hover { box-shadow: var(--shadow-md); }
+  .timeline-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .timeline-date { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .timeline-score-badge {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    padding: 3px 10px;
+    border-radius: 8px;
+  }
+  .timeline-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .timeline-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    color: var(--text-2);
+  }
+  .timeline-reflection {
+    font-size: 13px;
+    color: var(--text-2);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* ============================================================
+     HISTORY FILTERS
+  ============================================================ */
+  .filter-scroll {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+    scrollbar-width: none;
+  }
+  .filter-scroll::-webkit-scrollbar { display: none; }
+  .filter-pill {
+    flex-shrink: 0;
+    padding: 7px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    background: var(--card);
+    color: var(--text-2);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .filter-pill.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* ============================================================
+     MODAL (detail/edit view)
+  ============================================================ */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.35);
+    z-index: 500;
+    display: flex;
+    align-items: flex-end;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal-sheet {
+    background: var(--bg);
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+    padding-bottom: calc(var(--nav-h) + 20px);
+  }
+  .modal-overlay.open .modal-sheet { transform: translateY(0); }
+  .modal-handle {
+    width: 36px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 12px auto 4px;
+  }
+  .modal-header {
+    padding: 12px 18px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 1;
+  }
+  .modal-title { font-size: 16px; font-weight: 700; }
+  .modal-close {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text-2);
+    border: none;
+    font-family: var(--font);
+  }
+  .modal-body { padding: 16px 18px; }
+
+  /* ============================================================
+     SETTINGS / IMPORT
+  ============================================================ */
+  .settings-section { margin-bottom: 20px; }
+  .settings-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    margin-bottom: 8px;
+    padding: 0 2px;
+  }
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border-light);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .settings-row:first-child { border-radius: var(--radius) var(--radius) 0 0; border: 1px solid var(--border); border-bottom: 1px solid var(--border-light); }
+  .settings-row:last-child { border-radius: 0 0 var(--radius) var(--radius); border: 1px solid var(--border); border-top: none; }
+  .settings-row:only-child { border-radius: var(--radius); border: 1px solid var(--border); }
+  .settings-row:hover { background: var(--bg); }
+  .settings-row-label { font-size: 14px; font-weight: 500; color: var(--text); }
+  .settings-row-sub { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+  .settings-row-right { color: var(--text-3); font-size: 14px; }
+  .btn-danger {
+    padding: 13px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: var(--font);
+    background: var(--score-red);
+    color: var(--score-red-text);
+    border: 1px solid #fecaca;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    width: 100%;
+    transition: opacity 0.15s;
+  }
+  .btn-danger:hover { opacity: 0.85; }
+  .btn-secondary {
+    padding: 13px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: var(--font);
+    background: var(--card);
+    color: var(--text);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.15s;
+  }
+  .btn-secondary:hover { background: var(--bg); }
+
+  /* Import */
+  .import-drop {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 40px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .import-drop.hover { border-color: var(--blue); background: #eff6ff; }
+  .import-drop-icon { font-size: 32px; margin-bottom: 8px; }
+  .import-drop-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .import-drop-sub { font-size: 13px; color: var(--text-2); }
+  .import-results { margin-top: 16px; }
+  .import-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .import-row-date { font-weight: 600; }
+  .import-row-stats { color: var(--text-2); }
+
+  /* ============================================================
+     TOAST
+  ============================================================ */
+  .toast {
+    position: fixed;
+    bottom: calc(var(--nav-h) + 16px);
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--accent);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 24px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    transition: all 0.25s;
+    z-index: 1000;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.success { background: var(--green); }
+  .toast.error { background: var(--red); }
+
+  /* ============================================================
+     UTILITIES
+  ============================================================ */
+  .section-header {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 14px;
+  }
+  .section-sub {
+    font-size: 14px;
+    color: var(--text-2);
+    margin-bottom: 16px;
+    margin-top: -10px;
+  }
+  .divider { height: 1px; background: var(--border-light); margin: 14px 0; }
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-2);
+  }
+  .empty-state-icon { font-size: 36px; margin-bottom: 12px; }
+  .empty-state-title { font-size: 16px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .empty-state-sub { font-size: 14px; }
+  .loading-spinner {
+    text-align: center;
+    padding: 32px;
+    color: var(--text-2);
+    font-size: 13px;
+  }
+  .flex-gap { display: flex; gap: 8px; }
+  .flex-gap > * { flex: 1; }
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .mt-16 { margin-top: 16px; }
+
+  /* Search input */
+  .search-input {
+    width: 100%;
+    padding: 11px 14px 11px 38px;
+    font-size: 14px;
+    font-family: var(--font);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    margin-bottom: 12px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a0a0ab' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px center;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  @media (min-width: 500px) {
+    .quick-grid { grid-template-columns: 1fr 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     CONFIGURATION — PASTE YOUR SUPABASE CREDENTIALS HERE
+============================================================ -->
+<script>
+  // ⚠️ REPLACE THESE WITH YOUR SUPABASE PROJECT VALUES
+  const SUPABASE_URL = 'https://bzvxmruaoduympdmcpel.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6dnhtcnVhb2R1eW1wZG1jcGVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxMzE5ODMsImV4cCI6MjA5MTcwNzk4M30.yx6sVonslaGNBBt739hUKzan6hgGjfBFpklbOzcvjT8';
+</script>
+
+<!-- ============================================================
+     AUTH SCREEN
+============================================================ -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">Execution Log</div>
+    <div class="auth-title">Daily proof<br>of progress.</div>
+    <div class="auth-sub">Track what you execute. Remove ambiguity.</div>
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Sign In</div>
+      <div class="auth-tab" id="tab-signup" onclick="switchAuthTab('signup')">Sign Up</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input type="email" class="form-input" id="auth-email" placeholder="you@example.com" autocomplete="email">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Password</label>
+      <input type="password" class="form-input" id="auth-password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn-primary" id="auth-btn" onclick="handleAuth()">Sign In</button>
+    <div class="auth-error" id="auth-error"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MAIN APP
+============================================================ -->
+<div id="app">
+
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <div class="top-bar-title">Execution Log</div>
+    <div class="top-bar-right">
+      <span class="sync-status" id="sync-status"></span>
+      <div class="btn-icon" onclick="handleSignOut()" title="Sign out">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pages -->
+  <div id="page-today" class="page active"><!-- filled by JS --></div>
+  <div id="page-dashboard" class="page"><!-- filled by JS --></div>
+  <div id="page-timeline" class="page"><!-- filled by JS --></div>
+  <div id="page-history" class="page"><!-- filled by JS --></div>
+  <div id="page-import" class="page"><!-- filled by JS --></div>
+  <div id="page-settings" class="page"><!-- filled by JS --></div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" data-page="today" onclick="navigate('today')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span class="nav-label">Today</span>
+    </div>
+    <div class="nav-item" data-page="dashboard" onclick="navigate('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span class="nav-label">Dashboard</span>
+    </div>
+    <div class="nav-item" data-page="timeline" onclick="navigate('timeline')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span class="nav-label">Timeline</span>
+    </div>
+    <div class="nav-item" data-page="history" onclick="navigate('history')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span class="nav-label">History</span>
+    </div>
+    <div class="nav-item" data-page="import" onclick="navigate('import')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span class="nav-label">Import</span>
+    </div>
+    <div class="nav-item" data-page="settings" onclick="navigate('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="nav-label">Settings</span>
+    </div>
+  </nav>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detail-modal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Entry Detail</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+// ============================================================
+// INIT SUPABASE
+// ============================================================
+const { createClient } = supabase;
+let sb;
+try {
+  sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+} catch(e) {
+  console.error('Supabase init error:', e);
+}
+
+let currentUser = null;
+let todayEntry = null;
+let allEntries = [];
+let intensityValue = 5;
+let draftTimer = null;
+const DRAFT_KEY = 'execution_log_draft';
+
+// Today's date string YYYY-MM-DD
+function todayStr() {
+  const d = new Date();
+  return d.toISOString().split('T')[0];
+}
+function formatDate(str) {
+  if (!str) return '';
+  const d = new Date(str + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', year:'numeric' });
+}
+function formatDateShort(str) {
+  if (!str) return '';
+  const d = new Date(str + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+}
+
+// ============================================================
+// AUTH
+// ============================================================
+let authMode = 'login';
+function switchAuthTab(mode) {
+  authMode = mode;
+  document.getElementById('tab-login').classList.toggle('active', mode==='login');
+  document.getElementById('tab-signup').classList.toggle('active', mode==='signup');
+  document.getElementById('auth-btn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+  document.getElementById('auth-error').classList.remove('show');
+}
+
+async function handleAuth() {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  errEl.classList.remove('show');
+  if (!email || !password) { showAuthError('Please enter email and password.'); return; }
+  if (!sb) { showAuthError('Supabase not configured. Please set your URL and anon key.'); return; }
+
+  const btn = document.getElementById('auth-btn');
+  btn.textContent = '…';
+  btn.disabled = true;
+
+  try {
+    let res;
+    if (authMode === 'login') {
+      res = await sb.auth.signInWithPassword({ email, password });
+    } else {
+      res = await sb.auth.signUp({ email, password });
+    }
+    if (res.error) throw res.error;
+    if (authMode === 'signup' && !res.data.session) {
+      showAuthError('Check your email for a confirmation link.');
+      btn.textContent = 'Create Account'; btn.disabled = false; return;
+    }
+    currentUser = res.data.user;
+    showApp();
+  } catch(e) {
+    showAuthError(e.message || 'Authentication failed.');
+    btn.textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+    btn.disabled = false;
+  }
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+async function handleSignOut() {
+  await sb.auth.signOut();
+  currentUser = null;
+  allEntries = [];
+  todayEntry = null;
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+}
+
+// ============================================================
+// INIT APP
+// ============================================================
+async function initApp() {
+  if (!sb) {
+    document.getElementById('auth-screen').innerHTML = `
+      <div class="auth-card">
+        <div class="auth-title" style="color:var(--red)">Configuration Required</div>
+        <div class="auth-sub" style="margin-top:12px">Open the HTML file and replace <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> with your Supabase project credentials.</div>
+        <div style="margin-top:20px;font-size:13px;color:var(--text-2);line-height:1.6">
+          1. Go to <strong>supabase.com</strong><br>
+          2. Create a free project<br>
+          3. Run the SQL from the instructions<br>
+          4. Copy your Project URL and anon key<br>
+          5. Paste them at the top of this file
+        </div>
+      </div>`;
+    return;
+  }
+
+  const { data } = await sb.auth.getSession();
+  if (data.session) {
+    currentUser = data.session.user;
+    showApp();
+  }
+
+  sb.auth.onAuthStateChange((_event, session) => {
+    if (session) {
+      currentUser = session.user;
+      if (document.getElementById('app').style.display === 'none') showApp();
+    }
+  });
+}
+
+async function showApp() {
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  await loadAllEntries();
+  renderToday();
+  navigate('today');
+}
+
+// ============================================================
+// DATA LAYER
+// ============================================================
+async function loadAllEntries() {
+  if (!currentUser) return;
+  const { data, error } = await sb
+    .from('daily_entries')
+    .select('*')
+    .eq('user_id', currentUser.id)
+    .order('entry_date', { ascending: false });
+  if (!error && data) {
+    allEntries = data;
+    todayEntry = data.find(e => e.entry_date === todayStr()) || null;
+  }
+}
+
+async function saveEntry(formData) {
+  if (!currentUser) return false;
+  setSyncStatus('saving', 'Saving…');
+  try {
+    const payload = {
+      ...formData,
+      user_id: currentUser.id,
+      entry_date: todayStr(),
+      updated_at: new Date().toISOString()
+    };
+    let res;
+    if (todayEntry && todayEntry.id) {
+      res = await sb.from('daily_entries').update(payload).eq('id', todayEntry.id).select().single();
+    } else {
+      payload.created_at = new Date().toISOString();
+      res = await sb.from('daily_entries').insert(payload).select().single();
+    }
+    if (res.error) throw res.error;
+    todayEntry = res.data;
+    // Update allEntries
+    const idx = allEntries.findIndex(e => e.entry_date === todayStr());
+    if (idx >= 0) allEntries[idx] = todayEntry;
+    else allEntries.unshift(todayEntry);
+    // Clear draft
+    localStorage.removeItem(DRAFT_KEY);
+    setSyncStatus('saved', 'Saved');
+    setTimeout(() => setSyncStatus('', ''), 2000);
+    return true;
+  } catch(e) {
+    setSyncStatus('error', 'Error');
+    showToast('Save failed: ' + e.message, 'error');
+    return false;
+  }
+}
+
+function setSyncStatus(cls, text) {
+  const el = document.getElementById('sync-status');
+  el.className = 'sync-status ' + cls;
+  el.textContent = text;
+}
+
+// ============================================================
+// SCORING
+// ============================================================
+function calcScore(data) {
+  let score = 0;
+  const breakdown = {};
+
+  // Revenue (35)
+  let rev = 0;
+  if ((data.calls_made || 0) >= 30) rev += 10;
+  if ((data.booked_demos || 0) >= 2) rev += 10;
+  if ((data.deals_closed || 0) >= 1) rev += 10;
+  if ((data.cash_collected || 0) > 0 || (data.pipeline_advanced || 0) > 0) rev += 5;
+  breakdown.revenue = rev;
+
+  // Product (15)
+  let prod = data.product_shipped ? 15 : 0;
+  breakdown.product = prod;
+
+  // Content (15)
+  const posts = [data.post_1, data.post_2].filter(p => p && p.trim().length > 0).length;
+  let cont = posts >= 2 ? 15 : posts === 1 ? 7 : 0;
+  breakdown.content = cont;
+
+  // Skill (10)
+  const skillCount = [data.studied, data.practiced, data.applied].filter(s => s && s.trim().length > 0).length;
+  let skill = skillCount >= 3 ? 10 : skillCount >= 2 ? 7 : skillCount >= 1 ? 3 : 0;
+  breakdown.skill = skill;
+
+  // Body (10)
+  let body = data.workout_done ? 10 : 0;
+  breakdown.body = body;
+
+  // Mental (10)
+  const mentalCount = [data.meditation, data.visualization, data.affirmations].filter(Boolean).length;
+  let mental = mentalCount >= 3 ? 10 : mentalCount >= 2 ? 7 : mentalCount >= 1 ? 3 : 0;
+  breakdown.mental = mental;
+
+  // Discipline (5)
+  let disc = data.avoided_dopamine ? 5 : 0;
+  breakdown.discipline = disc;
+
+  score = rev + prod + cont + skill + body + mental + disc;
+  return { score, breakdown };
+}
+
+function scoreColor(s) {
+  if (s >= 90) return 'green';
+  if (s >= 75) return 'blue';
+  if (s >= 60) return 'orange';
+  return 'red';
+}
+function scoreBg(s) {
+  const c = scoreColor(s);
+  return { green: 'var(--score-green)', blue: 'var(--score-blue)', orange: 'var(--score-orange)', red: 'var(--score-red)' }[c];
+}
+function scoreText(s) {
+  const c = scoreColor(s);
+  return { green: 'var(--score-green-text)', blue: 'var(--score-blue-text)', orange: 'var(--score-orange-text)', red: 'var(--score-red-text)' }[c];
+}
+
+// ============================================================
+// COLLECT FORM DATA
+// ============================================================
+function collectFormData() {
+  const g = id => document.getElementById(id);
+  const gv = id => { const el = g(id); return el ? el.value : ''; };
+  const gb = id => { const el = g(id); return el ? el.checked : false; };
+  const gi = id => { const el = g(id); return el ? (parseInt(el.value) || 0) : 0; };
+  const gf = id => { const el = g(id); return el ? (parseFloat(el.value) || 0) : 0; };
+
+  const data = {
+    calls_made: gi('f-calls_made'),
+    conversations: gi('f-conversations'),
+    booked_demos: gi('f-booked_demos'),
+    deals_closed: gi('f-deals_closed'),
+    cash_collected: gf('f-cash_collected'),
+    pipeline_advanced: gf('f-pipeline_advanced'),
+    product_shipped: gb('f-product_shipped'),
+    product_shipped_text: gv('f-product_shipped_text'),
+    product_category: gv('f-product_category'),
+    expected_impact: gv('f-expected_impact'),
+    post_1: gv('f-post_1'),
+    post_2: gv('f-post_2'),
+    studied: gv('f-studied'),
+    practiced: gv('f-practiced'),
+    applied: gv('f-applied'),
+    workout_done: gb('f-workout_done'),
+    workout_type: gv('f-workout_type'),
+    workout_intensity: intensityValue,
+    meditation: gb('f-meditation'),
+    visualization: gb('f-visualization'),
+    affirmations: gb('f-affirmations'),
+    visualized_text: gv('f-visualized_text'),
+    avoided_dopamine: gb('f-avoided_dopamine'),
+    dopamine_break: gv('f-dopamine_break'),
+    slack_today: gv('f-slack_today'),
+    avoided_today: gv('f-avoided_today'),
+    below_standard: gv('f-below_standard'),
+    tomorrow_priority: gv('f-tomorrow_priority'),
+    tomorrow_non_negotiable: gv('f-tomorrow_non_negotiable'),
+  };
+  const { score } = calcScore(data);
+  data.execution_score = score;
+  return data;
+}
+
+// ============================================================
+// DRAFT AUTOSAVE
+// ============================================================
+function scheduleDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try {
+      const data = collectFormData();
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: todayStr(), data }));
+    } catch(e) {}
+  }, 800);
+  // Update score live
+  updateLiveScore();
+}
+
+function updateLiveScore() {
+  try {
+    const data = collectFormData();
+    const { score, breakdown } = calcScore(data);
+    const el = document.getElementById('live-score');
+    if (el) {
+      el.textContent = score;
+      el.className = 'score-number ' + scoreColor(score);
+    }
+    ['revenue','product','content','skill','body','mental','discipline'].forEach(k => {
+      const bel = document.getElementById('bd-' + k);
+      if (bel) bel.textContent = breakdown[k];
+    });
+  } catch(e) {}
+}
+
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+  showToast('Draft cleared');
+}
+
+function loadDraftIntoForm(data) {
+  const fields = Object.keys(data);
+  fields.forEach(key => {
+    const el = document.getElementById('f-' + key);
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!data[key];
+    else if (key === 'workout_intensity') intensityValue = data[key] || 5;
+    else el.value = data[key] !== null && data[key] !== undefined ? data[key] : '';
+  });
+  renderIntensityPips();
+}
+
+// ============================================================
+// TODAY PAGE RENDER
+// ============================================================
+function renderToday() {
+  const page = document.getElementById('page-today');
+  const today = todayStr();
+  const entry = todayEntry || {};
+  intensityValue = entry.workout_intensity || 5;
+
+  // Check for saved draft
+  let draft = null;
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.date === today) draft = parsed.data;
+    }
+  } catch(e) {}
+
+  const src = draft || entry;
+  const { score, breakdown } = calcScore(src);
+  const scoreClass = scoreColor(score);
+
+  page.innerHTML = `
+    <!-- Score Hero -->
+    <div class="score-hero">
+      <div class="score-left">
+        <div class="score-date">${formatDate(today)}</div>
+        <div class="score-label">Execution Score</div>
+        <div class="score-number ${scoreClass}" id="live-score">${score}</div>
+      </div>
+      <div class="score-right">
+        <div class="score-breakdown">
+          <div class="score-row"><span>Revenue</span><span class="score-row-val" id="bd-revenue">${breakdown.revenue}</span><span style="color:var(--text-3);font-size:11px">/35</span></div>
+          <div class="score-row"><span>Product</span><span class="score-row-val" id="bd-product">${breakdown.product}</span><span style="color:var(--text-3);font-size:11px">/15</span></div>
+          <div class="score-row"><span>Content</span><span class="score-row-val" id="bd-content">${breakdown.content}</span><span style="color:var(--text-3);font-size:11px">/15</span></div>
+          <div class="score-row"><span>Skill</span><span class="score-row-val" id="bd-skill">${breakdown.skill}</span><span style="color:var(--text-3);font-size:11px">/10</span></div>
+          <div class="score-row"><span>Body</span><span class="score-row-val" id="bd-body">${breakdown.body}</span><span style="color:var(--text-3);font-size:11px">/10</span></div>
+          <div class="score-row"><span>Mental</span><span class="score-row-val" id="bd-mental">${breakdown.mental}</span><span style="color:var(--text-3);font-size:11px">/10</span></div>
+          <div class="score-row"><span>Discipline</span><span class="score-row-val" id="bd-discipline">${breakdown.discipline}</span><span style="color:var(--text-3);font-size:11px">/5</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save Bar -->
+    <div class="save-bar">
+      <button class="btn-save" onclick="handleSave()">Save Entry</button>
+      <button class="btn-clear-draft" onclick="clearDraft()">Clear Draft</button>
+    </div>
+
+    ${draft ? `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:12px;font-size:13px;font-weight:600;color:#92400e;">⚠ Unsaved draft loaded. Save to sync.</div>` : ''}
+
+    <!-- Quick Checklist -->
+    <div class="card">
+      <div class="card-header" style="cursor:default">
+        <div class="card-header-left">
+          <div class="card-title">Quick Checklist</div>
+          <div class="card-badge">Fast Entry</div>
+        </div>
+      </div>
+      <div class="card-body-always">
+        <div class="quick-grid">
+          ${quickItem('calls', 'Calls Made', 'Target: 30+', (src.calls_made||0)>=30)}
+          ${quickItem('demos', 'Booked Demos', 'Target: 2+', (src.booked_demos||0)>=2)}
+          ${quickItem('cash', 'Cash Collected', src.cash_collected>0?'$'+(src.cash_collected||0):'—', (src.cash_collected||0)>0)}
+          ${quickItem('pipeline', 'Pipeline Advanced', src.pipeline_advanced>0?'$'+(src.pipeline_advanced||0):'—', (src.pipeline_advanced||0)>0)}
+          ${quickItem('product', 'Product Shipped', src.product_shipped_text||'—', !!src.product_shipped)}
+          ${quickItem('posts', '2 Posts Done', [src.post_1,src.post_2].filter(p=>p&&p.trim()).length+' done', [src.post_1,src.post_2].filter(p=>p&&p.trim()).length>=2)}
+          ${quickItem('skill', 'Skill Practiced', src.practiced||'—', !!(src.studied&&src.practiced&&src.applied))}
+          ${quickItem('workout', 'Workout Done', src.workout_type||'—', !!src.workout_done)}
+          ${quickItem('mental', 'Mental Work', [src.meditation,src.visualization,src.affirmations].filter(Boolean).length+'/3', [src.meditation,src.visualization,src.affirmations].filter(Boolean).length>=2)}
+          ${quickItem('dopamine', 'No Early Dopamine', '—', !!src.avoided_dopamine)}
+        </div>
+      </div>
+    </div>
+
+    <!-- Revenue -->
+    ${section('revenue', 'Revenue', '35 pts', `
+      <div class="field-grid">
+        <div class="field-group">
+          <label class="field-label">Calls Made</label>
+          <input type="number" class="field-input" id="f-calls_made" value="${src.calls_made||''}" placeholder="0" min="0" oninput="syncQuick();scheduleDraftSave()">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Conversations</label>
+          <input type="number" class="field-input" id="f-conversations" value="${src.conversations||''}" placeholder="0" min="0" oninput="scheduleDraftSave()">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Booked Demos</label>
+          <input type="number" class="field-input" id="f-booked_demos" value="${src.booked_demos||''}" placeholder="0" min="0" oninput="syncQuick();scheduleDraftSave()">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Deals Closed</label>
+          <input type="number" class="field-input" id="f-deals_closed" value="${src.deals_closed||''}" placeholder="0" min="0" oninput="scheduleDraftSave()">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Cash Collected ($)</label>
+          <input type="number" class="field-input" id="f-cash_collected" value="${src.cash_collected||''}" placeholder="0" min="0" step="0.01" oninput="syncQuick();scheduleDraftSave()">
+        </div>
+        <div class="field-group">
+          <label class="field-label">Pipeline Advanced ($)</label>
+          <input type="number" class="field-input" id="f-pipeline_advanced" value="${src.pipeline_advanced||''}" placeholder="0" min="0" step="0.01" oninput="syncQuick();scheduleDraftSave()">
+        </div>
+      </div>
+    `)}
+
+    <!-- Product -->
+    ${section('product', 'Product', '15 pts', `
+      <div class="toggle-row">
+        <div><div class="toggle-label">Shipped something today</div></div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-product_shipped" ${src.product_shipped?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="mt-12">
+        <div class="field-group">
+          <label class="field-label">What was shipped?</label>
+          <input type="text" class="field-input" id="f-product_shipped_text" value="${esc(src.product_shipped_text||'')}" placeholder="Describe what shipped…" oninput="scheduleDraftSave()">
+        </div>
+      </div>
+      <div class="mt-12">
+        <div class="field-group">
+          <label class="field-label">Category</label>
+          <select class="field-select" id="f-product_category" onchange="scheduleDraftSave()">
+            <option value="">Select…</option>
+            <option value="Conversion" ${src.product_category==='Conversion'?'selected':''}>Conversion</option>
+            <option value="Retention" ${src.product_category==='Retention'?'selected':''}>Retention</option>
+            <option value="UX" ${src.product_category==='UX'?'selected':''}>UX</option>
+            <option value="Automation" ${src.product_category==='Automation'?'selected':''}>Automation</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-12">
+        <div class="field-group">
+          <label class="field-label">Expected Impact</label>
+          <textarea class="field-textarea" id="f-expected_impact" placeholder="What outcome does this drive?" oninput="scheduleDraftSave()">${esc(src.expected_impact||'')}</textarea>
+        </div>
+      </div>
+    `)}
+
+    <!-- Content -->
+    ${section('content', 'Content', '15 pts', `
+      <div class="field-group">
+        <label class="field-label">Post 1</label>
+        <textarea class="field-textarea" id="f-post_1" placeholder="What did you post?" oninput="syncQuick();scheduleDraftSave()">${esc(src.post_1||'')}</textarea>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">Post 2</label>
+        <textarea class="field-textarea" id="f-post_2" placeholder="Second post…" oninput="syncQuick();scheduleDraftSave()">${esc(src.post_2||'')}</textarea>
+      </div>
+    `)}
+
+    <!-- Skill -->
+    ${section('skill', 'Skill', '10 pts', `
+      <div class="field-group">
+        <label class="field-label">What I Studied</label>
+        <input type="text" class="field-input" id="f-studied" value="${esc(src.studied||'')}" placeholder="Book, video, course…" oninput="scheduleDraftSave()">
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">What I Practiced</label>
+        <input type="text" class="field-input" id="f-practiced" value="${esc(src.practiced||'')}" placeholder="Applied practice…" oninput="syncQuick();scheduleDraftSave()">
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">Where I Applied It</label>
+        <input type="text" class="field-input" id="f-applied" value="${esc(src.applied||'')}" placeholder="Real-world application…" oninput="scheduleDraftSave()">
+      </div>
+    `)}
+
+    <!-- Body -->
+    ${section('body', 'Body', '10 pts', `
+      <div class="toggle-row">
+        <div><div class="toggle-label">Workout done</div></div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-workout_done" ${src.workout_done?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">Workout Type</label>
+        <input type="text" class="field-input" id="f-workout_type" value="${esc(src.workout_type||'')}" placeholder="Lift, run, swim…" oninput="scheduleDraftSave()">
+      </div>
+      <div class="mt-12 intensity-wrap">
+        <label class="field-label">Intensity</label>
+        <div class="intensity-track" id="intensity-track">
+          ${[1,2,3,4,5,6,7,8,9,10].map(i=>`<div class="intensity-pip ${i<=(src.workout_intensity||5)?'active':''}" onclick="setIntensity(${i})" title="${i}"></div>`).join('')}
+        </div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:4px">Level: <span id="intensity-label">${src.workout_intensity||5}</span>/10</div>
+        <input type="hidden" id="f-workout_intensity" value="${src.workout_intensity||5}">
+      </div>
+    `)}
+
+    <!-- Mental -->
+    ${section('mental', 'Mental', '10 pts', `
+      <div class="toggle-row">
+        <div><div class="toggle-label">Meditation</div></div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-meditation" ${src.meditation?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">Visualization</div></div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-visualization" ${src.visualization?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">Affirmations</div></div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-affirmations" ${src.affirmations?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">What I Visualized</label>
+        <textarea class="field-textarea" id="f-visualized_text" placeholder="Describe what you visualized…" oninput="scheduleDraftSave()">${esc(src.visualized_text||'')}</textarea>
+      </div>
+    `)}
+
+    <!-- Discipline -->
+    ${section('discipline', 'Discipline', '5 pts', `
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">Avoided dopamine before money work</div>
+          <div class="toggle-sub">No social, YouTube, etc. before core work</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="f-avoided_dopamine" ${src.avoided_dopamine?'checked':''} onchange="syncQuick();scheduleDraftSave()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">If No — What Broke It?</label>
+        <input type="text" class="field-input" id="f-dopamine_break" value="${esc(src.dopamine_break||'')}" placeholder="What pulled you off track?" oninput="scheduleDraftSave()">
+      </div>
+    `)}
+
+    <!-- Reflection -->
+    ${section('reflection', 'Reflection', '', `
+      <div class="field-group">
+        <label class="field-label">Where did I slack?</label>
+        <textarea class="field-textarea" id="f-slack_today" placeholder="Honest assessment…" oninput="scheduleDraftSave()">${esc(src.slack_today||'')}</textarea>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">What did I avoid?</label>
+        <textarea class="field-textarea" id="f-avoided_today" placeholder="Tasks or conversations avoided…" oninput="scheduleDraftSave()">${esc(src.avoided_today||'')}</textarea>
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">Where did I operate below standard?</label>
+        <textarea class="field-textarea" id="f-below_standard" placeholder="Gap between performance and standard…" oninput="scheduleDraftSave()">${esc(src.below_standard||'')}</textarea>
+      </div>
+    `)}
+
+    <!-- Tomorrow -->
+    ${section('tomorrow', 'Tomorrow', '', `
+      <div class="field-group">
+        <label class="field-label">#1 Priority</label>
+        <input type="text" class="field-input" id="f-tomorrow_priority" value="${esc(src.tomorrow_priority||'')}" placeholder="The single most important thing…" oninput="scheduleDraftSave()">
+      </div>
+      <div class="mt-12 field-group">
+        <label class="field-label">Non-Negotiable Action</label>
+        <input type="text" class="field-input" id="f-tomorrow_non_negotiable" value="${esc(src.tomorrow_non_negotiable||'')}" placeholder="What gets done no matter what…" oninput="scheduleDraftSave()">
+      </div>
+    `)}
+  `;
+
+  intensityValue = src.workout_intensity || 5;
+}
+
+function section(id, title, badge, content) {
+  return `
+  <div class="card">
+    <div class="card-header" onclick="toggleSection('${id}')">
+      <div class="card-header-left">
+        <div class="card-title">${title}</div>
+        ${badge ? `<div class="card-badge">${badge}</div>` : ''}
+      </div>
+      <div class="card-chevron" id="chev-${id}">▾</div>
+    </div>
+    <div class="card-body" id="body-${id}">
+      ${content}
+    </div>
+  </div>`;
+}
+
+function toggleSection(id) {
+  const body = document.getElementById('body-' + id);
+  const chev = document.getElementById('chev-' + id);
+  if (!body) return;
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  chev.classList.toggle('open', !isOpen);
+}
+
+function openSection(id) {
+  const body = document.getElementById('body-' + id);
+  const chev = document.getElementById('chev-' + id);
+  if (body) { body.classList.add('open'); chev.classList.add('open'); }
+}
+
+function quickItem(id, label, sub, checked) {
+  return `
+  <div class="quick-item ${checked?'checked':''}" id="qi-${id}" onclick="toggleQuick('${id}')">
+    <div class="quick-check">${checked ? '✓' : ''}</div>
+    <div><div class="quick-text">${label}</div><div class="quick-sub">${sub}</div></div>
+  </div>`;
+}
+
+function toggleQuick(id) {
+  const map = {
+    calls: () => { openSection('revenue'); document.getElementById('f-calls_made').focus(); },
+    demos: () => { openSection('revenue'); document.getElementById('f-booked_demos').focus(); },
+    cash: () => { openSection('revenue'); document.getElementById('f-cash_collected').focus(); },
+    pipeline: () => { openSection('revenue'); document.getElementById('f-pipeline_advanced').focus(); },
+    product: () => { openSection('product'); const el = document.getElementById('f-product_shipped'); if(el){el.checked=!el.checked; scheduleDraftSave();} },
+    posts: () => { openSection('content'); document.getElementById('f-post_1').focus(); },
+    skill: () => { openSection('skill'); document.getElementById('f-studied').focus(); },
+    workout: () => { openSection('body'); const el = document.getElementById('f-workout_done'); if(el){el.checked=!el.checked; scheduleDraftSave();} },
+    mental: () => { openSection('mental'); },
+    dopamine: () => { openSection('discipline'); const el = document.getElementById('f-avoided_dopamine'); if(el){el.checked=!el.checked; scheduleDraftSave();} },
+  };
+  if (map[id]) map[id]();
+  syncQuick();
+}
+
+function syncQuick() {
+  // Sync quick checklist visual state based on form values
+  const getVal = id => { const el = document.getElementById('f-'+id); return el ? (el.type==='checkbox'?el.checked:el.value) : null; };
+  const qi = id => document.getElementById('qi-'+id);
+  function setQ(id, checked) {
+    const el = qi(id);
+    if (!el) return;
+    el.classList.toggle('checked', checked);
+    el.querySelector('.quick-check').textContent = checked ? '✓' : '';
+  }
+  setQ('calls', (parseInt(getVal('calls_made'))||0) >= 30);
+  setQ('demos', (parseInt(getVal('booked_demos'))||0) >= 2);
+  setQ('cash', (parseFloat(getVal('cash_collected'))||0) > 0);
+  setQ('pipeline', (parseFloat(getVal('pipeline_advanced'))||0) > 0);
+  setQ('product', !!getVal('product_shipped'));
+  const p1 = document.getElementById('f-post_1'); const p2 = document.getElementById('f-post_2');
+  const posts = [p1,p2].filter(e=>e&&e.value.trim()).length;
+  setQ('posts', posts >= 2);
+  setQ('skill', !!(getVal('studied')&&getVal('practiced')&&getVal('applied')));
+  setQ('workout', !!getVal('workout_done'));
+  const med = getVal('meditation'); const vis = getVal('visualization'); const aff = getVal('affirmations');
+  setQ('mental', [med,vis,aff].filter(Boolean).length >= 2);
+  setQ('dopamine', !!getVal('avoided_dopamine'));
+  updateLiveScore();
+}
+
+function setIntensity(val) {
+  intensityValue = val;
+  renderIntensityPips();
+  const hidden = document.getElementById('f-workout_intensity');
+  if (hidden) hidden.value = val;
+  scheduleDraftSave();
+}
+function renderIntensityPips() {
+  const track = document.getElementById('intensity-track');
+  if (!track) return;
+  track.querySelectorAll('.intensity-pip').forEach((pip, i) => {
+    pip.classList.toggle('active', i < intensityValue);
+  });
+  const label = document.getElementById('intensity-label');
+  if (label) label.textContent = intensityValue;
+}
+
+async function handleSave() {
+  const data = collectFormData();
+  const ok = await saveEntry(data);
+  if (ok) {
+    showToast('Entry saved ✓', 'success');
+    await loadAllEntries();
+    renderToday();
+    // Refresh other pages if active
+    if (document.getElementById('page-dashboard').classList.contains('active')) renderDashboard();
+  }
+}
+
+// ============================================================
+// DASHBOARD
+// ============================================================
+async function renderDashboard() {
+  const page = document.getElementById('page-dashboard');
+  if (!allEntries.length) {
+    page.innerHTML = `<div class="section-header">Dashboard</div><div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-title">No data yet</div><div class="empty-state-sub">Log your first entry today.</div></div>`;
+    return;
+  }
+
+  const today = todayStr();
+  const scored = allEntries.filter(e => e.execution_score !== null && e.execution_score !== undefined);
+  const todayE = scored.find(e => e.entry_date === today);
+  const todayScore = todayE ? todayE.execution_score : null;
+
+  // Streaks (days above 75, consecutive)
+  const sortedDates = scored.map(e=>e.entry_date).sort((a,b)=>b.localeCompare(a));
+  let currentStreak = 0, bestStreak = 0, streak = 0;
+  const scoreMap = {};
+  scored.forEach(e => scoreMap[e.entry_date] = e.execution_score);
+
+  // Check consecutive from today
+  let checkDate = new Date();
+  let keepGoing = true;
+  while (keepGoing) {
+    const ds = checkDate.toISOString().split('T')[0];
+    if (scoreMap[ds] !== undefined && scoreMap[ds] >= 75) {
+      currentStreak++;
+      checkDate.setDate(checkDate.getDate() - 1);
+    } else { keepGoing = false; }
+    if (currentStreak > 200) break;
+  }
+
+  // Best streak
+  const allDates = Object.keys(scoreMap).sort();
+  let tempStreak = 0;
+  for (let i = 0; i < allDates.length; i++) {
+    if (scoreMap[allDates[i]] >= 75) {
+      tempStreak++;
+      if (tempStreak > bestStreak) bestStreak = tempStreak;
+    } else tempStreak = 0;
+  }
+
+  // 7-day avg
+  const last7 = scored.filter(e => {
+    const d = new Date(today); d.setDate(d.getDate() - 7);
+    return e.entry_date >= d.toISOString().split('T')[0];
+  });
+  const avg7 = last7.length ? Math.round(last7.reduce((s,e)=>s+e.execution_score,0)/last7.length) : 0;
+
+  // 30-day avg
+  const last30 = scored.filter(e => {
+    const d = new Date(today); d.setDate(d.getDate() - 30);
+    return e.entry_date >= d.toISOString().split('T')[0];
+  });
+  const avg30 = last30.length ? Math.round(last30.reduce((s,e)=>s+e.execution_score,0)/last30.length) : 0;
+
+  // Totals
+  const totals = allEntries.reduce((acc, e) => {
+    acc.calls += e.calls_made || 0;
+    acc.demos += e.booked_demos || 0;
+    acc.deals += e.deals_closed || 0;
+    acc.cash += e.cash_collected || 0;
+    acc.pipeline += e.pipeline_advanced || 0;
+    acc.product += e.product_shipped ? 1 : 0;
+    acc.posts += [e.post_1, e.post_2].filter(p=>p&&p.trim()).length;
+    return acc;
+  }, { calls:0, demos:0, deals:0, cash:0, pipeline:0, product:0, posts:0 });
+
+  // 7-day chart data
+  const chartDays = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const ds = d.toISOString().split('T')[0];
+    chartDays.push({ date: ds, score: scoreMap[ds] || 0, label: d.toLocaleDateString('en-US',{weekday:'narrow'}) });
+  }
+  const maxScore = Math.max(...chartDays.map(d=>d.score), 1);
+
+  // 30-day chart
+  const chart30Days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const ds = d.toISOString().split('T')[0];
+    chart30Days.push({ date: ds, score: scoreMap[ds] || 0 });
+  }
+
+  page.innerHTML = `
+    <div class="section-header">Dashboard</div>
+
+    <div class="stat-grid">
+      ${todayScore !== null ? `<div class="stat-card" style="background:${scoreBg(todayScore)};border-color:${scoreBg(todayScore)}"><div class="stat-label" style="color:${scoreText(todayScore)}">Today's Score</div><div class="stat-value" style="color:${scoreText(todayScore)}">${todayScore}</div></div>` : `<div class="stat-card"><div class="stat-label">Today</div><div class="stat-value" style="color:var(--text-3)">—</div></div>`}
+      <div class="stat-card">
+        <div class="stat-label">Current Streak</div>
+        <div class="stat-value">${currentStreak}</div>
+        <div class="stat-sub">days ≥75</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Best Streak</div>
+        <div class="stat-value">${bestStreak}</div>
+        <div class="stat-sub">days ≥75</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">7-Day Avg</div>
+        <div class="stat-value" style="color:${scoreText(avg7)}">${avg7}</div>
+      </div>
+      <div class="stat-card full">
+        <div class="stat-label">30-Day Avg</div>
+        <div class="stat-value" style="color:${scoreText(avg30)}">${avg30}</div>
+      </div>
+    </div>
+
+    <!-- 7-day bar chart -->
+    <div class="card">
+      <div class="card-header" style="cursor:default">
+        <div class="card-title">7-Day Scores</div>
+      </div>
+      <div class="card-body-always chart-wrap">
+        <div class="chart-bars">
+          ${chartDays.map(d => {
+            const h = Math.round((d.score / 100) * 80);
+            const col = d.score > 0 ? scoreText(d.score) : 'var(--border)';
+            return `<div class="chart-col">
+              <div style="font-size:11px;font-weight:700;color:${d.score>0?scoreText(d.score):'var(--text-3)'};">${d.score||''}</div>
+              <div class="chart-bar" style="height:${Math.max(h,3)}px;background:${d.score>0?scoreBg(d.score):'var(--border)'};border:1px solid ${d.score>0?scoreText(d.score)+'33':'transparent'}"></div>
+              <div class="chart-bar-label">${d.label}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+
+    <!-- 30-day trend (mini canvas) -->
+    <div class="card">
+      <div class="card-header" style="cursor:default">
+        <div class="card-title">30-Day Trend</div>
+      </div>
+      <div class="card-body-always">
+        <canvas id="trend-canvas" height="60" style="width:100%;display:block;"></canvas>
+      </div>
+    </div>
+
+    <!-- Calendar heatmap -->
+    <div class="card">
+      <div class="card-header" style="cursor:default">
+        <div class="card-title">Score Heatmap</div>
+        <div class="card-badge">Last 84 days</div>
+      </div>
+      <div class="card-body-always">
+        <div class="heatmap-wrap">
+          <div class="heatmap-grid" id="heatmap-grid"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:var(--text-2)">Score:</span>
+          ${[['var(--border)','No data'],['var(--score-red)','<60'],['var(--score-orange)','60+'],['var(--score-blue)','75+'],['var(--score-green)','90+']].map(([c,l])=>`<span style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-2)"><span style="width:10px;height:10px;border-radius:2px;background:${c};display:inline-block"></span>${l}</span>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <!-- Proof Totals -->
+    <div class="section-header mt-16">Aggregated Proof</div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Total Calls</div><div class="stat-value">${totals.calls.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Booked Demos</div><div class="stat-value">${totals.demos.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Deals Closed</div><div class="stat-value">${totals.deals.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Cash Collected</div><div class="stat-value">$${totals.cash.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Pipeline</div><div class="stat-value">$${totals.pipeline.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-label">Shipped</div><div class="stat-value">${totals.product}</div><div class="stat-sub">improvements</div></div>
+      <div class="stat-card full"><div class="stat-label">Content Posts</div><div class="stat-value">${totals.posts.toLocaleString()}</div></div>
+    </div>
+  `;
+
+  // Draw 30-day trend
+  requestAnimationFrame(() => {
+    const canvas = document.getElementById('trend-canvas');
+    if (!canvas) return;
+    canvas.width = canvas.offsetWidth * 2;
+    canvas.height = 120;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pts = chart30Days.map((d,i) => ({ x: (i / 29) * W, y: H - (d.score / 100) * (H - 10) - 5 }));
+
+    // Draw grid
+    ctx.strokeStyle = '#e2e2e730';
+    ctx.lineWidth = 1;
+    [25,50,75,100].forEach(v => {
+      const y = H - (v/100)*(H-10) - 5;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    });
+
+    // Draw area
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0, '#2563eb22');
+    grad.addColorStop(1, '#2563eb00');
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, H);
+    pts.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(pts[pts.length-1].x, H);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Draw line
+    ctx.beginPath();
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    pts.forEach((p,i) => i===0 ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y));
+    ctx.stroke();
+  });
+
+  // Build heatmap (84 days)
+  const heatmap = document.getElementById('heatmap-grid');
+  if (heatmap) {
+    let hmHTML = '';
+    for (let i = 83; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const ds = d.toISOString().split('T')[0];
+      const s = scoreMap[ds];
+      let bg = 'var(--border)';
+      if (s !== undefined) {
+        if (s >= 90) bg = 'var(--score-green-text)';
+        else if (s >= 75) bg = 'var(--score-blue-text)';
+        else if (s >= 60) bg = 'var(--score-orange-text)';
+        else bg = 'var(--score-red-text)';
+      }
+      hmHTML += `<div class="heatmap-day" style="background:${bg};opacity:${s!==undefined?0.85:0.3}" title="${ds}: ${s!==undefined?s:'no data'}"></div>`;
+    }
+    heatmap.innerHTML = hmHTML;
+  }
+}
+
+// ============================================================
+// TIMELINE
+// ============================================================
+function renderTimeline() {
+  const page = document.getElementById('page-timeline');
+  if (!allEntries.length) {
+    page.innerHTML = `<div class="section-header">Timeline</div><div class="empty-state"><div class="empty-state-icon">📅</div><div class="empty-state-title">No entries yet</div><div class="empty-state-sub">Start logging today.</div></div>`;
+    return;
+  }
+  page.innerHTML = `<div class="section-header">Timeline</div><div class="section-sub">Scrollable proof of execution.</div>` +
+    allEntries.map(e => timelineCard(e)).join('');
+}
+
+function timelineCard(e) {
+  const score = e.execution_score || 0;
+  const posts = [e.post_1, e.post_2].filter(p=>p&&p.trim()).length;
+  return `
+  <div class="timeline-card" onclick="showEntryDetail('${e.id}')">
+    <div class="timeline-top">
+      <div>
+        <div class="timeline-date">${formatDate(e.entry_date)}</div>
+      </div>
+      <div class="timeline-score-badge" style="background:${scoreBg(score)};color:${scoreText(score)}">${score}</div>
+    </div>
+    <div class="timeline-metrics">
+      ${e.calls_made ? `<span class="timeline-chip">📞 ${e.calls_made} calls</span>` : ''}
+      ${e.booked_demos ? `<span class="timeline-chip">📅 ${e.booked_demos} demos</span>` : ''}
+      ${e.deals_closed ? `<span class="timeline-chip">🤝 ${e.deals_closed} closed</span>` : ''}
+      ${e.cash_collected ? `<span class="timeline-chip">💵 $${(e.cash_collected||0).toLocaleString()}</span>` : ''}
+      ${e.pipeline_advanced ? `<span class="timeline-chip">📈 $${(e.pipeline_advanced||0).toLocaleString()}</span>` : ''}
+      ${e.product_shipped ? `<span class="timeline-chip">🚀 Shipped</span>` : ''}
+      ${posts > 0 ? `<span class="timeline-chip">✍️ ${posts} post${posts>1?'s':''}</span>` : ''}
+    </div>
+    ${e.slack_today ? `<div class="timeline-reflection">${esc(e.slack_today)}</div>` : ''}
+  </div>`;
+}
+
+// ============================================================
+// HISTORY
+// ============================================================
+let historyFilter = 'all';
+let historySearch = '';
+
+function renderHistory() {
+  const page = document.getElementById('page-history');
+  page.innerHTML = `
+    <div class="section-header">History</div>
+    <input type="text" class="search-input" placeholder="Search by date…" oninput="historySearch=this.value;applyHistoryFilter()" value="${historySearch}">
+    <div class="filter-scroll">
+      ${['all','high','low','deals','shipped','cash'].map(f => `
+        <div class="filter-pill ${historyFilter===f?'active':''}" onclick="setHistoryFilter('${f}')">${{all:'All',high:'Score 80+',low:'Score <60',deals:'Deals',shipped:'Shipped',cash:'Cash'}[f]}</div>
+      `).join('')}
+    </div>
+    <div id="history-list"></div>
+  `;
+  applyHistoryFilter();
+}
+
+function setHistoryFilter(f) {
+  historyFilter = f;
+  renderHistory();
+}
+
+function applyHistoryFilter() {
+  let filtered = [...allEntries];
+  if (historySearch) {
+    filtered = filtered.filter(e => e.entry_date.includes(historySearch) || formatDate(e.entry_date).toLowerCase().includes(historySearch.toLowerCase()));
+  }
+  if (historyFilter === 'high') filtered = filtered.filter(e => (e.execution_score||0) >= 80);
+  if (historyFilter === 'low') filtered = filtered.filter(e => (e.execution_score||0) < 60);
+  if (historyFilter === 'deals') filtered = filtered.filter(e => (e.deals_closed||0) > 0);
+  if (historyFilter === 'shipped') filtered = filtered.filter(e => e.product_shipped);
+  if (historyFilter === 'cash') filtered = filtered.filter(e => (e.cash_collected||0) > 0);
+
+  const list = document.getElementById('history-list');
+  if (!list) return;
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🔍</div><div class="empty-state-title">No entries match</div></div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(e => `
+    <div class="card" style="margin-bottom:10px">
+      <div class="card-body-always" style="padding:14px 16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div>
+            <div style="font-size:14px;font-weight:700">${formatDate(e.entry_date)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:16px;font-weight:800;padding:3px 10px;border-radius:8px;background:${scoreBg(e.execution_score||0)};color:${scoreText(e.execution_score||0)}">${e.execution_score||0}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          ${e.calls_made ? `<span class="timeline-chip">📞 ${e.calls_made}</span>` : ''}
+          ${e.booked_demos ? `<span class="timeline-chip">📅 ${e.booked_demos} demos</span>` : ''}
+          ${e.deals_closed ? `<span class="timeline-chip">🤝 ${e.deals_closed} deals</span>` : ''}
+          ${e.cash_collected ? `<span class="timeline-chip">💵 $${(e.cash_collected||0).toLocaleString()}</span>` : ''}
+          ${e.product_shipped ? `<span class="timeline-chip">🚀 Shipped</span>` : ''}
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-secondary" style="padding:8px;font-size:12px;border-radius:6px" onclick="showEntryDetail('${e.id}')">View</button>
+          <button class="btn-secondary" style="padding:8px;font-size:12px;border-radius:6px" onclick="editEntry('${e.id}')">Edit</button>
+          <button class="btn-danger" style="padding:8px;font-size:12px;border-radius:6px" onclick="deleteEntry('${e.id}')">Delete</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function deleteEntry(id) {
+  if (!confirm('Delete this entry? This cannot be undone.')) return;
+  const { error } = await sb.from('daily_entries').delete().eq('id', id);
+  if (error) { showToast('Delete failed', 'error'); return; }
+  allEntries = allEntries.filter(e => e.id !== id);
+  if (todayEntry && todayEntry.id === id) todayEntry = null;
+  showToast('Entry deleted');
+  renderHistory();
+}
+
+function editEntry(id) {
+  const entry = allEntries.find(e => e.id === id);
+  if (!entry) return;
+  // For editing, navigate to today if same date, else show modal edit
+  if (entry.entry_date === todayStr()) {
+    navigate('today');
+    return;
+  }
+  openEditModal(entry);
+}
+
+function openEditModal(entry) {
+  // Simple edit modal with key fields
+  const modal = document.getElementById('detail-modal');
+  document.getElementById('modal-title').textContent = 'Edit — ' + formatDateShort(entry.entry_date);
+  document.getElementById('modal-body').innerHTML = `
+    <div style="font-size:13px;color:var(--text-2);margin-bottom:16px">Editing past entry. Score will recalculate on save.</div>
+    <div class="field-grid">
+      <div class="field-group"><label class="field-label">Calls</label><input type="number" class="field-input" id="e-calls_made" value="${entry.calls_made||''}"></div>
+      <div class="field-group"><label class="field-label">Demos</label><input type="number" class="field-input" id="e-booked_demos" value="${entry.booked_demos||''}"></div>
+      <div class="field-group"><label class="field-label">Deals</label><input type="number" class="field-input" id="e-deals_closed" value="${entry.deals_closed||''}"></div>
+      <div class="field-group"><label class="field-label">Cash ($)</label><input type="number" class="field-input" id="e-cash_collected" value="${entry.cash_collected||''}"></div>
+      <div class="field-group"><label class="field-label">Pipeline ($)</label><input type="number" class="field-input" id="e-pipeline_advanced" value="${entry.pipeline_advanced||''}"></div>
+      <div class="field-group"><label class="field-label">Conversations</label><input type="number" class="field-input" id="e-conversations" value="${entry.conversations||''}"></div>
+    </div>
+    <div class="toggle-row" style="margin-top:8px">
+      <div class="toggle-label">Product shipped</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-product_shipped" ${entry.product_shipped?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">Workout done</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-workout_done" ${entry.workout_done?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">Avoided dopamine</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-avoided_dopamine" ${entry.avoided_dopamine?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="mt-12 field-group"><label class="field-label">Post 1</label><textarea class="field-textarea" id="e-post_1">${esc(entry.post_1||'')}</textarea></div>
+    <div class="mt-8 field-group"><label class="field-label">Post 2</label><textarea class="field-textarea" id="e-post_2">${esc(entry.post_2||'')}</textarea></div>
+    <div class="mt-12 field-group"><label class="field-label">Studied</label><input type="text" class="field-input" id="e-studied" value="${esc(entry.studied||'')}"></div>
+    <div class="mt-8 field-group"><label class="field-label">Practiced</label><input type="text" class="field-input" id="e-practiced" value="${esc(entry.practiced||'')}"></div>
+    <div class="mt-8 field-group"><label class="field-label">Applied</label><input type="text" class="field-input" id="e-applied" value="${esc(entry.applied||'')}"></div>
+    <div class="toggle-row mt-8">
+      <div class="toggle-label">Meditation</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-meditation" ${entry.meditation?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">Visualization</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-visualization" ${entry.visualization?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">Affirmations</div>
+      <label class="toggle-switch"><input type="checkbox" id="e-affirmations" ${entry.affirmations?'checked':''}><span class="toggle-slider"></span></label>
+    </div>
+    <div class="mt-12 field-group"><label class="field-label">Reflection</label><textarea class="field-textarea" id="e-slack_today">${esc(entry.slack_today||'')}</textarea></div>
+    <div class="mt-12">
+      <button class="btn-primary" onclick="saveEditedEntry('${entry.id}')">Save Changes</button>
+    </div>
+  `;
+  modal.classList.add('open');
+}
+
+async function saveEditedEntry(id) {
+  const g = id2 => document.getElementById(id2);
+  const gi = id2 => parseInt(g(id2)?.value) || 0;
+  const gf = id2 => parseFloat(g(id2)?.value) || 0;
+  const gb = id2 => g(id2)?.checked || false;
+  const gv = id2 => g(id2)?.value || '';
+
+  const patch = {
+    calls_made: gi('e-calls_made'),
+    booked_demos: gi('e-booked_demos'),
+    deals_closed: gi('e-deals_closed'),
+    cash_collected: gf('e-cash_collected'),
+    pipeline_advanced: gf('e-pipeline_advanced'),
+    conversations: gi('e-conversations'),
+    product_shipped: gb('e-product_shipped'),
+    workout_done: gb('e-workout_done'),
+    avoided_dopamine: gb('e-avoided_dopamine'),
+    post_1: gv('e-post_1'),
+    post_2: gv('e-post_2'),
+    studied: gv('e-studied'),
+    practiced: gv('e-practiced'),
+    applied: gv('e-applied'),
+    meditation: gb('e-meditation'),
+    visualization: gb('e-visualization'),
+    affirmations: gb('e-affirmations'),
+    slack_today: gv('e-slack_today'),
+    updated_at: new Date().toISOString()
+  };
+  patch.execution_score = calcScore(patch).score;
+
+  const { data, error } = await sb.from('daily_entries').update(patch).eq('id', id).select().single();
+  if (error) { showToast('Save failed', 'error'); return; }
+  const idx = allEntries.findIndex(e => e.id === id);
+  if (idx >= 0) allEntries[idx] = data;
+  closeModal();
+  showToast('Entry updated ✓', 'success');
+  renderHistory();
+}
+
+// ============================================================
+// ENTRY DETAIL MODAL
+// ============================================================
+function showEntryDetail(id) {
+  const entry = allEntries.find(e => e.id === id);
+  if (!entry) return;
+  const modal = document.getElementById('detail-modal');
+  document.getElementById('modal-title').textContent = formatDate(entry.entry_date);
+  const score = entry.execution_score || 0;
+  const posts = [entry.post_1, entry.post_2].filter(p=>p&&p.trim()).length;
+
+  document.getElementById('modal-body').innerHTML = `
+    <div style="text-align:center;padding:20px 0;margin-bottom:16px;border-bottom:1px solid var(--border)">
+      <div style="font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:4px">Execution Score</div>
+      <div style="font-size:64px;font-weight:800;letter-spacing:-0.04em;color:${scoreText(score)}">${score}</div>
+    </div>
+    ${detailRow('Calls Made', entry.calls_made)}
+    ${detailRow('Conversations', entry.conversations)}
+    ${detailRow('Booked Demos', entry.booked_demos)}
+    ${detailRow('Deals Closed', entry.deals_closed)}
+    ${detailRow('Cash Collected', entry.cash_collected ? '$'+Number(entry.cash_collected).toLocaleString() : null)}
+    ${detailRow('Pipeline Advanced', entry.pipeline_advanced ? '$'+Number(entry.pipeline_advanced).toLocaleString() : null)}
+    ${detailBool('Product Shipped', entry.product_shipped)}
+    ${entry.product_shipped_text ? detailRow('What Shipped', entry.product_shipped_text) : ''}
+    ${entry.product_category ? detailRow('Category', entry.product_category) : ''}
+    ${entry.expected_impact ? detailRow('Expected Impact', entry.expected_impact) : ''}
+    ${entry.post_1 ? detailRow('Post 1', entry.post_1) : ''}
+    ${entry.post_2 ? detailRow('Post 2', entry.post_2) : ''}
+    ${detailRow('Studied', entry.studied)}
+    ${detailRow('Practiced', entry.practiced)}
+    ${detailRow('Applied', entry.applied)}
+    ${detailBool('Workout', entry.workout_done)}
+    ${entry.workout_type ? detailRow('Workout Type', entry.workout_type) : ''}
+    ${entry.workout_intensity ? detailRow('Intensity', entry.workout_intensity+'/10') : ''}
+    ${detailBool('Meditation', entry.meditation)}
+    ${detailBool('Visualization', entry.visualization)}
+    ${detailBool('Affirmations', entry.affirmations)}
+    ${entry.visualized_text ? detailRow('Visualized', entry.visualized_text) : ''}
+    ${detailBool('Avoided Dopamine', entry.avoided_dopamine)}
+    ${entry.dopamine_break ? detailRow('Broke Discipline', entry.dopamine_break) : ''}
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-2);margin-bottom:10px">Reflection</div>
+      ${entry.slack_today ? detailRow('Slacked', entry.slack_today) : ''}
+      ${entry.avoided_today ? detailRow('Avoided', entry.avoided_today) : ''}
+      ${entry.below_standard ? detailRow('Below Standard', entry.below_standard) : ''}
+    </div>
+    ${(entry.tomorrow_priority||entry.tomorrow_non_negotiable) ? `
+      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-2);margin-bottom:10px">Tomorrow</div>
+        ${entry.tomorrow_priority ? detailRow('#1 Priority', entry.tomorrow_priority) : ''}
+        ${entry.tomorrow_non_negotiable ? detailRow('Non-Negotiable', entry.tomorrow_non_negotiable) : ''}
+      </div>` : ''}
+  `;
+  modal.classList.add('open');
+}
+
+function detailRow(label, val) {
+  if (val === null || val === undefined || val === '' || val === 0) return '';
+  return `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-light);gap:12px">
+    <div style="font-size:13px;font-weight:600;color:var(--text-2);flex-shrink:0">${label}</div>
+    <div style="font-size:13px;color:var(--text);text-align:right">${esc(String(val))}</div>
+  </div>`;
+}
+function detailBool(label, val) {
+  return `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-light)">
+    <div style="font-size:13px;font-weight:600;color:var(--text-2)">${label}</div>
+    <div style="font-size:13px;font-weight:700;color:${val?'var(--green)':'var(--text-3)'}">${val ? '✓ Yes' : '✗ No'}</div>
+  </div>`;
+}
+
+function closeModal() {
+  document.getElementById('detail-modal').classList.remove('open');
+}
+
+// ============================================================
+// IMPORT PAGE (GHL CSV)
+// ============================================================
+function renderImport() {
+  const page = document.getElementById('page-import');
+  page.innerHTML = `
+    <div class="section-header">GHL Import</div>
+    <div class="section-sub">Upload a CSV exported from GoHighLevel.</div>
+
+    <div class="import-drop" id="import-drop" onclick="document.getElementById('csv-file').click()" ondragover="event.preventDefault();this.classList.add('hover')" ondragleave="this.classList.remove('hover')" ondrop="handleDrop(event)">
+      <div class="import-drop-icon">📂</div>
+      <div class="import-drop-title">Click or drop CSV file</div>
+      <div class="import-drop-sub">Supports GHL call export format</div>
+      <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleFileSelect(this)">
+    </div>
+
+    <div id="import-preview"></div>
+
+    <div class="card mt-16">
+      <div class="card-header" style="cursor:default">
+        <div class="card-title">Column Mapping</div>
+        <div class="card-badge">Auto-detected</div>
+      </div>
+      <div class="card-body-always" style="font-size:13px;color:var(--text-2);line-height:1.7">
+        Expected columns (case-insensitive, partial match):<br>
+        <strong style="color:var(--text)">date, direction, status, duration, appointment</strong><br>
+        The importer groups rows by date and attaches call totals to matching daily entries.
+      </div>
+    </div>
+  `;
+}
+
+function handleDrop(ev) {
+  ev.preventDefault();
+  document.getElementById('import-drop').classList.remove('hover');
+  const file = ev.dataTransfer.files[0];
+  if (file) processCSV(file);
+}
+function handleFileSelect(input) {
+  const file = input.files[0];
+  if (file) processCSV(file);
+}
+
+function processCSV(file) {
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const text = e.target.result;
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) { showToast('CSV appears empty', 'error'); return; }
+
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g,''));
+    const findCol = (...keys) => headers.findIndex(h => keys.some(k => h.includes(k)));
+
+    const dateCol = findCol('date','time','created');
+    const dirCol = findCol('direction','type');
+    const statusCol = findCol('status','outcome','result');
+    const durCol = findCol('duration','length','seconds','minutes');
+    const apptCol = findCol('appointment','booked','scheduled');
+
+    const byDate = {};
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCSVLine(lines[i]);
+      const rawDate = dateCol >= 0 ? cols[dateCol] : '';
+      if (!rawDate) continue;
+      const dateMatch = rawDate.match(/(\d{4}-\d{2}-\d{2})|(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/);
+      if (!dateMatch) continue;
+      let ds = dateMatch[0];
+      // Normalize to YYYY-MM-DD
+      if (ds.includes('/') || (ds.match(/\d+/g)||[]).length === 3) {
+        const parts = ds.split(/[\/\-]/);
+        if (parts[0].length <= 2) ds = `${parts[2].length===2?'20'+parts[2]:parts[2]}-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+      }
+      if (!byDate[ds]) byDate[ds] = { outbound:0, inbound:0, answered:0, missed:0, totalDur:0, appts:0 };
+      const dir = dirCol >= 0 ? (cols[dirCol]||'').toLowerCase() : '';
+      const status = statusCol >= 0 ? (cols[statusCol]||'').toLowerCase() : '';
+      const dur = durCol >= 0 ? (parseInt(cols[durCol])||0) : 0;
+      const appt = apptCol >= 0 ? (cols[apptCol]||'').toLowerCase() : '';
+      if (dir.includes('out')) byDate[ds].outbound++;
+      else if (dir.includes('in')) byDate[ds].inbound++;
+      if (status.includes('answer') || status.includes('completed')) byDate[ds].answered++;
+      else if (status.includes('miss') || status.includes('no-answer')) byDate[ds].missed++;
+      byDate[ds].totalDur += dur;
+      if (appt === 'yes' || appt === 'true' || appt === '1') byDate[ds].appts++;
+      rows.push({ ds, dir, status, dur, appt });
+    }
+
+    // Preview
+    const preview = document.getElementById('import-preview');
+    const dates = Object.keys(byDate).sort().reverse();
+    if (!dates.length) { preview.innerHTML = `<div style="margin-top:16px;color:var(--red);font-size:13px;font-weight:600">No valid rows found. Check your CSV format.</div>`; return; }
+
+    preview.innerHTML = `
+      <div style="margin-top:16px;margin-bottom:8px;font-size:13px;font-weight:700;color:var(--text-2)">${dates.length} dates found:</div>
+      <div class="import-results">
+        ${dates.map(d => `
+          <div class="import-row">
+            <span class="import-row-date">${formatDateShort(d)}</span>
+            <span class="import-row-stats">📞 ${byDate[d].outbound+byDate[d].inbound} | ✓ ${byDate[d].answered} | ✗ ${byDate[d].missed}${byDate[d].appts?` | 📅 ${byDate[d].appts}`:''}</span>
+          </div>`).join('')}
+      </div>
+      <div style="margin-top:16px;display:flex;gap:8px">
+        <button class="btn-primary" onclick="importGHLData()">Import & Attach to Entries</button>
+      </div>
+    `;
+    // Store parsed data globally for the import button
+    window._pendingImport = byDate;
+  };
+  reader.readAsText(file);
+}
+
+function parseCSVLine(line) {
+  const result = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { inQ = !inQ; continue; }
+    if (c === ',' && !inQ) { result.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+async function importGHLData() {
+  const byDate = window._pendingImport;
+  if (!byDate) { showToast('No data to import', 'error'); return; }
+  if (!currentUser) return;
+  let imported = 0, updated = 0;
+
+  for (const [ds, stats] of Object.entries(byDate)) {
+    // Generate hash
+    const hash = btoa(currentUser.id + ds + JSON.stringify(stats)).slice(0,40);
+
+    // Check if already imported
+    const { data: existing } = await sb.from('ghl_imports').select('id').eq('unique_row_hash', hash).maybeSingle();
+    if (existing) continue;
+
+    // Save to ghl_imports
+    await sb.from('ghl_imports').insert({
+      user_id: currentUser.id,
+      unique_row_hash: hash,
+      call_date: ds,
+      direction: 'mixed',
+      status: 'imported',
+      duration: stats.totalDur,
+      appointment_booked: stats.appts > 0,
+      raw_json: stats,
+      created_at: new Date().toISOString()
+    });
+
+    // Update matching daily entry
+    const entry = allEntries.find(e => e.entry_date === ds);
+    if (entry) {
+      const totalCalls = stats.outbound + stats.inbound;
+      const patch = {
+        calls_made: Math.max(entry.calls_made || 0, totalCalls),
+        booked_demos: Math.max(entry.booked_demos || 0, stats.appts),
+        updated_at: new Date().toISOString()
+      };
+      patch.execution_score = calcScore({...entry, ...patch}).score;
+      await sb.from('daily_entries').update(patch).eq('id', entry.id);
+      updated++;
+    }
+    imported++;
+  }
+
+  await loadAllEntries();
+  showToast(`Imported ${imported} days, updated ${updated} entries ✓`, 'success');
+}
+
+// ============================================================
+// SETTINGS PAGE
+// ============================================================
+function renderSettings() {
+  const page = document.getElementById('page-settings');
+  const user = currentUser;
+  page.innerHTML = `
+    <div class="section-header">Settings</div>
+
+    <div class="settings-section">
+      <div class="settings-title">Account</div>
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
+        <div style="font-size:13px;font-weight:600;color:var(--text-2)">Signed in as</div>
+        <div style="font-size:15px;font-weight:700;margin-top:2px">${user ? user.email : '—'}</div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">Data</div>
+      <div class="settings-row" onclick="exportJSON()">
+        <div>
+          <div class="settings-row-label">Export All Data</div>
+          <div class="settings-row-sub">Download as JSON backup</div>
+        </div>
+        <div class="settings-row-right">↓</div>
+      </div>
+      <div class="settings-row" onclick="document.getElementById('import-json-file').click()">
+        <div>
+          <div class="settings-row-label">Import JSON Backup</div>
+          <div class="settings-row-sub">Restore from exported file</div>
+        </div>
+        <div class="settings-row-right">↑</div>
+        <input type="file" id="import-json-file" accept=".json" style="display:none" onchange="importJSON(this)">
+      </div>
+      <div class="settings-row" onclick="clearDraftFromSettings()">
+        <div>
+          <div class="settings-row-label">Clear Draft</div>
+          <div class="settings-row-sub">Remove locally saved draft</div>
+        </div>
+        <div class="settings-row-right">✕</div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">Danger Zone</div>
+      <div style="padding:4px 0">
+        <button class="btn-danger" onclick="deleteAllData()">Delete All My Data</button>
+      </div>
+      <div style="padding:8px 0">
+        <button class="btn-secondary" onclick="handleSignOut()">Sign Out</button>
+      </div>
+    </div>
+
+    <div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3)">
+      Execution Log · ${allEntries.length} entries logged
+    </div>
+  `;
+}
+
+function exportJSON() {
+  const data = JSON.stringify({ exported_at: new Date().toISOString(), entries: allEntries }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `execution-log-export-${todayStr()}.json`;
+  a.click(); URL.revokeObjectURL(url);
+  showToast('Export downloaded ✓', 'success');
+}
+
+function importJSON(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const json = JSON.parse(e.target.result);
+      const entries = json.entries || (Array.isArray(json) ? json : []);
+      if (!entries.length) { showToast('No entries found in file', 'error'); return; }
+      let count = 0;
+      for (const entry of entries) {
+        const { id, created_at, updated_at, ...rest } = entry;
+        rest.user_id = currentUser.id;
+        rest.updated_at = new Date().toISOString();
+        // Check if date exists
+        const existing = allEntries.find(e => e.entry_date === rest.entry_date);
+        if (existing) {
+          await sb.from('daily_entries').update(rest).eq('id', existing.id);
+        } else {
+          rest.created_at = new Date().toISOString();
+          await sb.from('daily_entries').insert(rest);
+        }
+        count++;
+      }
+      await loadAllEntries();
+      showToast(`Imported ${count} entries ✓`, 'success');
+    } catch(err) {
+      showToast('Invalid JSON file', 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+async function deleteAllData() {
+  const confirmed = prompt('Type DELETE to confirm removing all your data permanently:');
+  if (confirmed !== 'DELETE') return;
+  await sb.from('daily_entries').delete().eq('user_id', currentUser.id);
+  await sb.from('ghl_imports').delete().eq('user_id', currentUser.id);
+  allEntries = [];
+  todayEntry = null;
+  localStorage.removeItem(DRAFT_KEY);
+  showToast('All data deleted', 'success');
+  renderSettings();
+  renderToday();
+}
+
+function clearDraftFromSettings() {
+  localStorage.removeItem(DRAFT_KEY);
+  showToast('Draft cleared');
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function navigate(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelector(`[data-page="${page}"]`)?.classList.add('active');
+
+  if (page === 'dashboard') renderDashboard();
+  if (page === 'timeline') renderTimeline();
+  if (page === 'history') renderHistory();
+  if (page === 'import') renderImport();
+  if (page === 'settings') renderSettings();
+  if (page === 'today') {
+    // Refresh today in case something changed
+    if (!document.getElementById('live-score')) renderToday();
+  }
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + type;
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ============================================================
+// UTIL
+// ============================================================
+function esc(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Close modal on overlay click
+document.getElementById('detail-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ============================================================
+// BOOT
+// ============================================================
+initApp();
+</script>
+
+<!-- ============================================================
+     SQL SETUP INSTRUCTIONS (shown as HTML comment for reference)
+
+STEP 1 — Create Supabase project at supabase.com (free tier)
+
+STEP 2 — Go to SQL Editor and run this SQL:
+
+-- Table: daily_entries
+CREATE TABLE public.daily_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  entry_date date NOT NULL,
+  calls_made integer DEFAULT 0,
+  conversations integer DEFAULT 0,
+  booked_demos integer DEFAULT 0,
+  deals_closed integer DEFAULT 0,
+  cash_collected numeric DEFAULT 0,
+  pipeline_advanced numeric DEFAULT 0,
+  product_shipped boolean DEFAULT false,
+  product_shipped_text text,
+  product_category text,
+  expected_impact text,
+  post_1 text,
+  post_2 text,
+  studied text,
+  practiced text,
+  applied text,
+  workout_done boolean DEFAULT false,
+  workout_type text,
+  workout_intensity integer DEFAULT 5,
+  meditation boolean DEFAULT false,
+  visualization boolean DEFAULT false,
+  affirmations boolean DEFAULT false,
+  visualized_text text,
+  avoided_dopamine boolean DEFAULT false,
+  dopamine_break text,
+  slack_today text,
+  avoided_today text,
+  below_standard text,
+  tomorrow_priority text,
+  tomorrow_non_negotiable text,
+  execution_score integer DEFAULT 0,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+
+ALTER TABLE public.daily_entries ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own entries" ON public.daily_entries
+  FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own entries" ON public.daily_entries
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own entries" ON public.daily_entries
+  FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own entries" ON public.daily_entries
+  FOR DELETE USING (auth.uid() = user_id);
+
+-- Table: ghl_imports
+CREATE TABLE public.ghl_imports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  unique_row_hash text NOT NULL,
+  call_date date,
+  direction text,
+  status text,
+  duration integer DEFAULT 0,
+  appointment_booked boolean DEFAULT false,
+  raw_json jsonb,
+  created_at timestamptz DEFAULT now()
+);
+
+ALTER TABLE public.ghl_imports ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own imports" ON public.ghl_imports
+  FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own imports" ON public.ghl_imports
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete own imports" ON public.ghl_imports
+  FOR DELETE USING (auth.uid() = user_id);
+
+-- Optional: unique constraint to prevent duplicate imports
+CREATE UNIQUE INDEX ghl_imports_hash_idx ON public.ghl_imports(user_id, unique_row_hash);
+
+STEP 3 — Go to Project Settings > API
+  Copy: Project URL → paste into SUPABASE_URL in this file
+  Copy: anon public key → paste into SUPABASE_ANON_KEY in this file
+
+STEP 4 — Open the HTML file in a browser or serve it from any static host.
+
+============================================================ -->
+</body>
+</html>
